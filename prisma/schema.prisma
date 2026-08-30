@@ -1,0 +1,162 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  name          String?
+  school        String?
+  course        String?
+  timezone      String    @default("Asia/Manila")
+  passwordHash  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  groupAvailability GroupAvailability[]
+
+  timetables    Timetable[]
+  studyPlans    StudyPlan[]
+  studyTasks    StudyTask[]
+  groupMembers  GroupMember[]
+  createdGroups Group[]   @relation("GroupCreator")
+  assignedGroupTasks GroupTask[] @relation("GroupTaskAssignee")
+
+  @@index([email])
+}
+
+model Timetable {
+  id          String  @id @default(uuid())
+  userId      String
+  dayOfWeek   Int
+  subject     String
+  startMinute Int
+  endMinute   Int
+  location    String?
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dayOfWeek])
+}
+
+model StudyPlan {
+  id         String       @id @default(uuid())
+  userId     String
+  title      String
+  examDate   DateTime
+  rawContent String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topics     StudyTopic[]
+  tasks      StudyTask[]
+
+  @@index([userId])
+  @@index([userId, examDate])
+}
+
+model StudyTopic {
+  id               String      @id @default(uuid())
+  studyPlanId      String
+  name             String
+  weight           Float       @default(1)
+  difficulty       Int         @default(3)
+  estimatedMinutes Int
+  studyPlan        StudyPlan   @relation(fields: [studyPlanId], references: [id], onDelete: Cascade)
+  tasks            StudyTask[]
+
+  @@index([studyPlanId])
+}
+
+model StudyTask {
+  id               String      @id @default(uuid())
+  studyPlanId      String
+  topicId          String?
+  userId           String
+  title            String
+  scheduledFor     DateTime
+  estimatedMinutes Int
+  completed        Boolean     @default(false)
+  completedAt      DateTime?
+  studyPlan        StudyPlan   @relation(fields: [studyPlanId], references: [id], onDelete: Cascade)
+  topic            StudyTopic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, scheduledFor])
+  @@index([studyPlanId, scheduledFor])
+  @@index([topicId])
+}
+
+model Group {
+  id           String        @id @default(uuid())
+  name         String
+  joinCode     String        @unique
+  createdById  String
+  createdAt    DateTime      @default(now())
+  createdBy    User          @relation("GroupCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members      GroupMember[]
+  events       GroupEvent[]
+  tasks        GroupTask[]
+  availability GroupAvailability[]
+
+  @@index([createdById])
+}
+
+model GroupMember {
+  id        String   @id @default(uuid())
+  groupId   String
+  userId    String
+  role      String   @default("member")
+  joinedAt  DateTime @default(now())
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
+model GroupEvent {
+  id          String   @id @default(uuid())
+  groupId     String
+  title       String
+  startAt     DateTime
+  endAt       DateTime
+  description String?
+  createdAt   DateTime @default(now())
+  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, startAt])
+}
+
+model GroupTask {
+  id            String   @id @default(uuid())
+  groupId       String
+  title         String
+  description   String?
+  completed     Boolean  @default(false)
+  dueAt         DateTime?
+  assignedToId  String?
+  createdAt     DateTime @default(now())
+  group         Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  assignedTo    User?    @relation("GroupTaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([groupId, completed])
+  @@index([assignedToId])
+}
+
+model GroupAvailability {
+  id          String   @id @default(uuid())
+  groupId     String
+  userId      String
+  dayOfWeek   Int      // 0 = Sunday ... 6 = Saturday, matches Timetable's convention
+  startMinute Int
+  endMinute   Int
+  createdAt   DateTime @default(now())
+  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, dayOfWeek])
+  @@index([userId])
+}

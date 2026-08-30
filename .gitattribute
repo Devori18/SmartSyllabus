@@ -1,0 +1,15 @@
+* text=auto
+
+# Explicitly keep LF for scripts and config files
+*.sh text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.sql text eol=lf
+*.toml text eol=lf
+
+# Binary files should not be touched
+*.png binary
+*.jpg binary
+*.pdf binary
