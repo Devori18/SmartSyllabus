@@ -3,36 +3,30 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
 
-export async function PATCH(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET() {
   try {
     const user = await getAuthenticatedUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { id } = await params;
-
-    const task = await prisma.studyTask.findUnique({
-      where: { id },
-      select: { studyPlan: { select: { userId: true } }, completed: true },
+    const plans = await prisma.studyPlan.findMany({
+      where: { userId: user.id },
+      orderBy: { examDate: "asc" },
+      include: { tasks: { select: { completed: true } } },
     });
 
-    if (!task || task.studyPlan.userId !== user.id) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-
-    const updated = await prisma.studyTask.update({
-      where: { id },
-      data: {
-        completed: !task.completed,
-        completedAt: !task.completed ? new Date() : null,
-      },
+    return NextResponse.json({
+      data: plans.map(({ tasks, ...plan }) => {
+        const completedTasks = tasks.filter((task) => task.completed).length;
+        return {
+          ...plan,
+          totalTasks: tasks.length,
+          completedTasks,
+          progress: tasks.length ? Math.round((completedTasks / tasks.length) * 100) : 0,
+        };
+      }),
     });
-
-    return NextResponse.json({ data: updated });
   } catch (error) {
-    console.error("Failed to update study task:", error);
-    return NextResponse.json({ error: "Failed to update study task" }, { status: 500 });
+    console.error("Failed to list study plans:", error);
+    return NextResponse.json({ error: "Failed to load study plans" }, { status: 500 });
   }
 }

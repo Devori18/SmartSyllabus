@@ -14,7 +14,7 @@ const PDF_MAGIC_BYTES = "%PDF-";
 
 const AiTopicSchema = z.object({
   name: z.string().trim().min(1),
-  durationMinutes: z.coerce.number().positive().max(24 * 60),
+  durationMinutes: z.coerce.number().positive().max(600),
 });
 
 const AiPdfResponseSchema = z.object({
@@ -135,7 +135,7 @@ RULES:
         model,
         prompt: `${promptText}\n\nSYLLABUS TEXT:\n${contentForAi}`,
       });
-    } catch (error) {
+    } catch (error: unknown) {
       const timedOut = error instanceof Error && error.name === "AbortError";
       console.error("Gemini call failed:", error);
       return NextResponse.json(
@@ -156,7 +156,7 @@ RULES:
     let rawParsed: unknown;
     try {
       rawParsed = JSON.parse(cleanJsonStr);
-    } catch (error) {
+    } catch {
       console.error("Gemini returned non-JSON output:", cleanJsonStr);
       return NextResponse.json(
         { error: "Could not extract structured topics from this PDF. Try pasting the text instead." },
@@ -191,6 +191,7 @@ RULES:
     const normalizedData = {
       title: validated.data.title?.trim() || "Untitled Study Plan",
       examDate: validated.data.examDate,
+      rawContent: contentForAi,
       topics: validated.data.topics.map((t) => ({
         name: t.name,
         durationMinutes: t.durationMinutes,

@@ -36,6 +36,64 @@ const CreateStudyPlanSchema = z.object({
     .max(50, "Too many topics — please split this into multiple plans"),
 });
 
+  export async function GET(
+    _request: Request,
+    { params }: { params: Promise<{ id: string }> }
+  ) {
+    try {
+      const user = await getAuthenticatedUser();
+      if (!user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+
+      const { id } = await params;
+      const plan = await prisma.studyPlan.findFirst({
+        where: { id, userId: user.id },
+        include: {
+          topics: true,
+          tasks: { orderBy: { scheduledFor: "asc" } },
+        },
+      });
+
+      if (!plan) {
+        return NextResponse.json({ error: "Study plan not found" }, { status: 404 });
+      }
+
+      return NextResponse.json({ data: plan });
+    } catch (error) {
+      console.error("Study plan fetch failed:", error);
+      return NextResponse.json({ error: "Unable to load study plan" }, { status: 500 });
+    }
+  }
+
+  export async function DELETE(
+    _request: Request,
+    { params }: { params: Promise<{ id: string }> }
+  ) {
+    try {
+      const user = await getAuthenticatedUser();
+      if (!user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+
+      const { id } = await params;
+      const plan = await prisma.studyPlan.findFirst({
+        where: { id, userId: user.id },
+        select: { id: true },
+      });
+
+      if (!plan) {
+        return NextResponse.json({ error: "Study plan not found" }, { status: 404 });
+      }
+
+      await prisma.studyPlan.delete({ where: { id: plan.id } });
+      return NextResponse.json({ data: { id: plan.id } });
+    } catch (error) {
+      console.error("Study plan deletion failed:", error);
+      return NextResponse.json({ error: "Unable to delete study plan" }, { status: 500 });
+    }
+  }
+
 export async function POST(request: Request) {
   try {
     const user = await getAuthenticatedUser();
@@ -47,7 +105,6 @@ export async function POST(request: Request) {
     } catch {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
-
     const result = CreateStudyPlanSchema.safeParse(body);
     if (!result.success) {
       return NextResponse.json(

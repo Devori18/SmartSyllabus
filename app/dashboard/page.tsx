@@ -69,6 +69,10 @@ export default function DashboardPage() {
             <h2 className="text-xl font-semibold mb-2">Create Study Plan</h2>
             <p className="text-slate-500">Paste your syllabus to generate a study plan</p>
           </Link>
+          <Link href="/group" className="p-6 bg-white rounded-xl shadow border border-slate-100 hover:shadow-md transition">
+            <h2 className="text-xl font-semibold mb-2">Group Study</h2>
+            <p className="text-slate-500">Coordinate tasks and sessions with classmates</p>
+          </Link>
         </div>
 
         {/* Study Plans List — WITH DELETE BUTTONS! */}

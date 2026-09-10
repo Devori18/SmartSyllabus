@@ -2,9 +2,11 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
 import { prisma } from "@/lib/db";
+import { loginRateLimit } from "@/lib/rate-limit";
 
 export const { handlers, signIn, signOut, auth } =
   NextAuth({
+    trustHost: true,
     session: {
       strategy: "jwt",
     },
@@ -33,11 +35,14 @@ export const { handlers, signIn, signOut, auth } =
             return null;
           }
 
+          const email = credentials.email.toLowerCase();
+          const { success } = await loginRateLimit.limit(email);
+          if (!success) return null;
+
           const user =
             await prisma.user.findUnique({
               where: {
-                email:
-                  credentials.email.toLowerCase(),
+                email,
               },
             });
 

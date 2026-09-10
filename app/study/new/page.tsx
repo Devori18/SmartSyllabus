@@ -16,6 +16,17 @@ interface ParsedSyllabus {
   title: string;
   examDate: string;
   topics: ParsedTopic[];
+  rawContent?: string;
+}
+
+interface ParseApiResponse {
+  data?: ParsedSyllabus;
+  error?: string;
+}
+
+interface CreateApiResponse {
+  data?: { id: string };
+  error?: string;
 }
 
 export default function NewStudyPlanPage() {
@@ -63,9 +74,9 @@ export default function NewStudyPlanPage() {
     if (pdfFile) clearPdf(); // Clear PDF if text is pasted
   }
 
-  async function safeParseJson(res: Response): Promise<any> {
+  async function safeParseJson<T>(res: Response): Promise<T> {
     try {
-      return await res.json();
+      return (await res.json()) as T;
     } catch {
       throw new Error(`Server returned an unexpected response (${res.status})`);
     }
@@ -100,17 +111,19 @@ export default function NewStudyPlanPage() {
         });
       }
 
-      const data = await safeParseJson(res);
+      const data = await safeParseJson<ParseApiResponse>(res);
 
       if (!res.ok) throw new Error(data.error || `Server returned ${res.status}`);
       if (data.error) throw new Error(data.error);
+      if (!data.data) throw new Error("Server returned an invalid syllabus");
 
       setParsed(data.data);
-    } catch (err: any) {
-      if (err.name === "AbortError") {
+      if (data.data.rawContent) setContent(data.data.rawContent);
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") {
         alert("This is taking longer than expected. Please try again.");
       } else {
-        alert(err.message || "Failed to analyze syllabus");
+        alert(err instanceof Error ? err.message : "Failed to analyze syllabus");
       }
     } finally {
       clearTimeout(timeoutId);
@@ -130,10 +143,10 @@ export default function NewStudyPlanPage() {
       const res = await fetch("/api/study-plans", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed),
+        body: JSON.stringify({ ...parsed, rawContent: content.trim() || undefined }),
       });
 
-      const data = await safeParseJson(res);
+      const data = await safeParseJson<CreateApiResponse>(res);
 
       if (!res.ok) {
         if (process.env.NODE_ENV === "development") {
@@ -143,9 +156,10 @@ export default function NewStudyPlanPage() {
       }
 
       if (data.error) throw new Error(data.error);
+      if (!data.data?.id) throw new Error("Server returned an invalid study plan");
       router.push(`/study/${data.data.id}`);
-    } catch (err: any) {
-      alert(err.message || "Failed to create study plan");
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to create study plan");
     } finally {
       setLoading(false);
     }

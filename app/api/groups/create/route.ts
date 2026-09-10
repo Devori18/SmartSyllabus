@@ -24,6 +24,26 @@ function generateJoinCode(): string {
   return code;
 }
 
+export async function GET() {
+  try {
+    const user = await getAuthenticatedUser();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const memberships = await prisma.groupMember.findMany({
+      where: { userId: user.id },
+      include: { group: true },
+      orderBy: { joinedAt: "desc" },
+    });
+
+    return NextResponse.json({
+      data: memberships.map(({ group, role, joinedAt }) => ({ group, role, joinedAt })),
+    });
+  } catch (error) {
+    console.error("Group list failed:", error);
+    return NextResponse.json({ error: "Unable to load groups" }, { status: 500 });
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const user = await getAuthenticatedUser();
@@ -67,8 +87,13 @@ export async function POST(request: Request) {
           return created;
         });
         break;
-      } catch (error: any) {
-        if (error?.code === "P2002") continue; // joinCode collision, retry
+      } catch (error: unknown) {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "P2002"
+        ) continue; // joinCode collision, retry
         throw error;
       }
     }

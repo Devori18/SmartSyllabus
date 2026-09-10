@@ -84,9 +84,15 @@ export async function POST(request: Request) {
       include: { topics: true },
     });
 
+    const timetable = await prisma.timetable.findMany({
+      where: { userId: user.id },
+      select: { dayOfWeek: true, startMinute: true, endMinute: true },
+    });
+
     const generatedTasks = generateStudyTasks({
       topics: plan.topics,
       examDate: plan.examDate,
+      blockedSlots: timetable,
     });
 
     if (generatedTasks.length > 0) {

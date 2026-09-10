@@ -1,25 +1,15 @@
 import { google } from "@ai-sdk/google";
 import { generateText } from "ai";
-import { z } from "zod";
 
-const TopicSchema = z.object({
-  name: z.string().trim().min(1),
-  difficulty: z.coerce.number().int().min(1).max(5),
-  estimatedMinutes: z.coerce.number().int().min(5),
-  weight: z.coerce.number().int().min(1).max(100),
-});
-
-const DeadlineSchema = z.object({
-  title: z.string().trim().min(1),
-  date: z.string(),
-});
-
-const SyllabusSchema = z.object({
-  topics: z.array(TopicSchema),
-  deadlines: z.array(DeadlineSchema),
-});
-
-export type ParsedSyllabus = z.infer<typeof SyllabusSchema>;
+export type ParsedSyllabus = {
+  topics: {
+    name: string;
+    difficulty: number;
+    estimatedMinutes: number;
+    weight: number;
+  }[];
+  deadlines: { title: string; date: string }[];
+};
 
 const prompt = `
 You are a precise syllabus parser. Extract course topics and deadlines from the provided syllabus text.
@@ -56,24 +46,32 @@ if (!GOOGLE_API_KEY) {
   throw new Error("ERROR: Gemini API Key is NOT set in .env!");
 }
 
-function cleanParsedData(data: any): any {
-  if (!data) return { topics: [], deadlines: [] };
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function cleanParsedData(data: unknown): ParsedSyllabus {
+  const record = isRecord(data) ? data : {};
+  const rawTopics = Array.isArray(record.topics) ? record.topics : [];
+  const rawDeadlines = Array.isArray(record.deadlines) ? record.deadlines : [];
   
   return {
-    topics: Array.isArray(data.topics)
-      ? data.topics.map((t: any) => ({
-          name: t.name || "Topic",
+    topics: rawTopics.map((topic) => {
+      const t = isRecord(topic) ? topic : {};
+      return {
+          name: typeof t.name === "string" && t.name ? t.name : "Topic",
           difficulty: Number(t.difficulty || 3),
           estimatedMinutes: Number(t.estimatedMinutes || 60),
           weight: Number(t.weight || 10),
-        }))
-      : [],
-    deadlines: Array.isArray(data.deadlines)
-      ? data.deadlines.map((d: any) => ({
-          title: d.title || "Deadline",
-          date: normalizeDate(d.date) || "2026-12-01",
-        }))
-      : [],
+      };
+    }),
+    deadlines: rawDeadlines.map((deadline) => {
+      const d = isRecord(deadline) ? deadline : {};
+      return {
+          title: typeof d.title === "string" && d.title ? d.title : "Deadline",
+          date: normalizeDate(typeof d.date === "string" ? d.date : ""),
+      };
+    }),
   };
 }
 
@@ -87,7 +85,7 @@ function normalizeDate(input: string): string {
 }
 
 export async function parseSyllabus(content: string): Promise<ParsedSyllabus> {
-  const model = google(process.env.GEMINI_MODEL || "gemini-2.0-flash", { apiKey: GOOGLE_API_KEY });
+  const model = google(process.env.GEMINI_MODEL || "gemini-2.0-flash");
 
   const { text } = await generateText({
     model,
@@ -102,11 +100,8 @@ export async function parseSyllabus(content: string): Promise<ParsedSyllabus> {
     const rawParsed = JSON.parse(cleaned);
     const cleanedData = cleanParsedData(rawParsed);
     return cleanedData as ParsedSyllabus;
-  } catch (parseErr) {
+  } catch {
     console.error("JSON Parse Failed. Gemini returned:", cleaned);
-    return {
-      topics: [{ name: "Study Topic", difficulty: 3, estimatedMinutes: 60, weight: 20 }],
-      deadlines: [{ title: "Exam", date: "2026-12-01" }],
-    };
+    throw new Error("Gemini returned invalid syllabus JSON");
   }
 }

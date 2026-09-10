@@ -18,7 +18,7 @@ const RequestSchema = z.object({
 
 const AiTopicSchema = z.object({
   name: z.string().trim().min(1),
-  estimatedMinutes: z.coerce.number().positive().max(24 * 60),
+  estimatedMinutes: z.coerce.number().positive().max(600),
 });
 
 const AiDeadlineSchema = z.object({
